@@ -529,6 +529,17 @@ static void queued(void)
 static void key(void)
 {
     u8 k = keyData;
+    /* (Veranda's common keys, its DECISIONS V520) Ctrl + N a new game,
+       Ctrl + Q quit, as the menus show; its kernel chooses those items by
+       their keys itself, this is for a kernel before it; Alt + N and Q
+       stay. An arrow with Ctrl is not one (KEYM_ARROW). */
+    if ((keyDataMods & (2 | KEYM_ARROW)) == 2) {
+        if (k == 'N' - 64)
+            do_new();
+        else if (k == 'Q' - 64)
+            do_quit();
+        return;
+    }
     switch (k) {
     case ' ':
         toggle_orient();
@@ -583,6 +594,7 @@ static void tick(void)
         pic_load(1);
         sprites_palette();
     }
+    sndOwner = sound_on && !paused && !menuNumber;     /* (Veranda V532: its sounds, not the Robot's) */
     if (menuNumber) {           /* a menu is open over the field */
         sprites_hide();
         last = frames;

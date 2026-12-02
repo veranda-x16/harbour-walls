@@ -2,6 +2,13 @@
 #ifndef HW_H
 #define HW_H
 
+/* (Veranda's DECISIONS V532, API 10) not 0 while the game's sounds may
+   play: Veranda's Robot UI sounds are left out meanwhile; on an older
+   kernel a free byte */
+#ifndef sndOwner
+#define sndOwner (*(volatile u8 *)0x0594)
+#endif
+
 /* main.c */
 extern u8 paused;
 void do_new(void);

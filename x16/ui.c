@@ -258,10 +258,10 @@ static VMENU(2) appMenu = { 15, 0, 0, 0, V | 2, {
     { "About Harbour Walls", MENU_ACTION, m_about },
     { "How to play", MENU_ACTION, m_help } } };
 static VMENU(4) gameMenu = { 15, 0, 0, 0, V | 4, {
-    { "New game\tAlt N", MENU_ACTION, m_new },
+    { "New game\tCtrl N", MENU_ACTION, m_new },
     { "Pause\tP", MENU_ACTION, m_pause },
     { "High scores\tAlt H", MENU_ACTION, m_scores },
-    { "\x1fQuit\tAlt Q", MENU_ACTION, m_quit } } };
+    { "\x1fQuit\tCtrl Q", MENU_ACTION, m_quit } } };
 static VMENU(2) optMenu = { 15, 0, 0, 0, V | 2, {
     { t_son, MENU_ACTION, m_sound },
     { "\x1fTurn the wall\tSpace", MENU_ACTION, m_turn } } };
