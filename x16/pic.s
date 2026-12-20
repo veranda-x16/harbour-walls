@@ -3,13 +3,14 @@
 ; pictures)
 ;
 ; map_run: the cards mr_x .. mr_x + mr_w - 1 of the screen's card rows
-; mr_y .. mr_y + mr_h - 1, each tile mr_base + (y & 3) * 4 + (x & 3) (a
-; kind's picture: 4 x 4 tiles, below 256) in palette row mr_row, straight
+; mr_y .. mr_y + mr_h - 1, each tile mr_base + (y & m) * P + (x & m) (a
+; kind's picture: P x P tiles, P 4 or 8, m = P - 1 in mr_m; below 256) in
+; palette row mr_row, straight
 ; into layer 0's map ($1AC00 + 256 y + 2 x). The game draws only while no
 ; menu or box covers a card (the kernel's covers write the map then).
 
 .setcpu "65C02"
-.export _map_run, _mr_x, _mr_y, _mr_w, _mr_h, _mr_base, _mr_row
+.export _map_run, _mr_x, _mr_y, _mr_w, _mr_h, _mr_base, _mr_row, _mr_m
 
 VERA_ADDR_L = $9F20
 VERA_ADDR_M = $9F21
@@ -24,6 +25,7 @@ _mr_w:	.res 1
 _mr_h:	.res 1
 _mr_base: .res 1
 _mr_row: .res 1                 ; the row << 4
+_mr_m:	.res 1                  ; the picture's period - 1: 3 or 7
 t0:	.res 1
 
 .segment "CODE"
@@ -43,15 +45,19 @@ _map_run:
 	sta VERA_ADDR_M
 	lda #$11                ; $1xxxx, increment 1
 	sta VERA_ADDR_H
-	lda _mr_y               ; the picture's row: base + (y & 3) * 4
-	and #3
+	lda _mr_y               ; the picture's row: base + (y & m) * (m + 1)
+	and _mr_m
 	asl
 	asl
-	clc
+	ldx _mr_m               ; P is 8: once more
+	cpx #7
+	bne @p4
+	asl
+@p4:	clc
 	adc _mr_base
 	sta t0
 	lda _mr_x
-	and #3
+	and _mr_m
 	tay
 	ldx _mr_w
 @c:	tya
@@ -62,7 +68,7 @@ _map_run:
 	sta VERA_DATA0
 	iny
 	tya
-	and #3
+	and _mr_m
 	tay
 	dex
 	bne @c

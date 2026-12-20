@@ -8,7 +8,7 @@ SDK      ?= build/sdk
 OUT      ?= build/app
 OPT      ?= -Oirs -Cl
 export CC65_HOME ?= $(HOME)/.local/share/cc65
-CC       := cl65 -t none --cpu 65C02 $(OPT) -I $(SDK)/include --asm-include-dir $(SDK)/include -I $(OUT)
+CC       := cl65 -t none --cpu 65C02 $(OPT) -I $(SDK)/include --asm-include-dir $(SDK)/include --asm-include-dir $(OUT) -I $(OUT)
 SRC      := x16/main.c x16/ui.c x16/sfx.c x16/test.c x16/hw.s x16/fill.s x16/pic.s src/engine.c src/fill.c
 DEFS     := -DFILL_ASM
 APP      := $(OUT)/Harbour Walls.cvt
@@ -21,7 +21,7 @@ $(OUT)/gfx.h: tools/mkgfx.py
 	python3 -I -B tools/mkgfx.py $@
 
 # the field's pictures in full colour (VERA tiles: Veranda's vr_pic, DECISIONS V105)
-$(OUT)/pic.h: tools/mkpic.py
+$(OUT)/pic.h: tools/mkpic.py tools/mkgfx.py
 	mkdir -p $(OUT)
 	python3 -I -B tools/mkpic.py $(OUT) $(SDK) > $(OUT)/mkpic.log
 

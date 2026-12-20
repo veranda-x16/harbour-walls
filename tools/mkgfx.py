@@ -2,16 +2,16 @@
 """Harbour Walls' pictures, drawn here from text and geometry.
 
 usage: mkgfx.py <out.h>            the C header: the card glyphs and the
-                                   font (PutCards), the buoy sprite and its
-                                   palettes, the two pointers
+                                   font (PutCards)
        mkgfx.py --icons <dir>      icon.pbm (24 x 21) and tile.txt (32 x 32)
 
 Glyphs 16-31 are the field's and the panel's (0-15 blank), 32-95 a 5 x 7 font made bold
-(ASCII, capitals only). The buoy is a 16 x 16 sprite at 4 bits a pixel;
-one picture, a palette per class (slow, medium, fast, anchored). The
-pointers are 32 x 32 at 4 bits (sprite 0's own picture, PTR_OWN: its hot
+(ASCII, capitals only). (The buoy and the gull, sprites: tools/mkpic.py.)
+The pointers are 32 x 32 at 4 bits (sprite 0's own picture, PTR_OWN: its hot
 spot is the top left corner), an arrow with a badge for the wall's
-orientation, in Veranda's pointer colours (palette entries 17-20).
+orientation, in Veranda's pointer colours (palette entries 17-20); they go
+into VRAM with the field's records (tools/mkpic.py imports pointer() and
+pack4() from here) and main.c copies one into sprite 0's picture.
 """
 import sys
 
@@ -117,35 +117,6 @@ def glyphs():
     return g
 
 # ---------------------------------------------------------------- sprites
-
-
-def buoy():
-    """16 x 16: 1 outline, 2 body, 3 shade, 4 the band, 5 the glint"""
-    px = [[0] * 16 for _ in range(16)]
-    for y in range(16):
-        for x in range(16):
-            d = ((x - 7.5) ** 2 + (y - 7.5) ** 2) ** 0.5
-            if d > 7.6:
-                continue
-            if d > 6.4:
-                px[y][x] = 1
-            elif 6 <= y <= 9:
-                px[y][x] = 4 if x + y < 21 else 3
-            elif x + y > 19:
-                px[y][x] = 3
-            else:
-                px[y][x] = 2
-            if ((x - 4.5) ** 2 + (y - 3.5) ** 2) ** 0.5 < 1.6:
-                px[y][x] = 5
-    return px
-
-
-PALS = [    # slow, medium, fast, anchored: entries 0-5
-    [0x000, 0x112, 0x3C5, 0x283, 0xEEE, 0xFFF],
-    [0x000, 0x112, 0xFC3, 0xC81, 0xEEE, 0xFFF],
-    [0x000, 0x112, 0xF55, 0xB22, 0xEEE, 0xFFF],
-    [0x000, 0x112, 0x9AB, 0x678, 0xCCD, 0xEEF],
-]
 
 
 def pack4(px):
@@ -261,22 +232,8 @@ def main():
     for i in range(0, len(g), 16):
         out.append('    ' + ', '.join('0x%02X' % b for b in g[i:i + 16]) + ',')
     out.append('};')
-    b = pack4(buoy())
-    out.append('static const unsigned char buoy_pic[128] = {')
-    for i in range(0, 128, 16):
-        out.append('    ' + ', '.join('0x%02X' % v for v in b[i:i + 16]) + ',')
-    out.append('};')
-    out.append('/* palettes 2-5 (entries 32-95): slow, medium, fast, anchored; $0RGB */')
-    out.append('static const unsigned int buoy_pal[4][6] = {')
-    for p in PALS:
-        out.append('    { ' + ', '.join('0x%03X' % v for v in p) + ' },')
-    out.append('};')
-    for name, v in (('ptr_h', False), ('ptr_v', True)):
-        p = pack4(pointer(v))
-        out.append('static const unsigned char %s[512] = {' % name)
-        for i in range(0, 512, 16):
-            out.append('    ' + ', '.join('0x%02X' % x for x in p[i:i + 16]) + ',')
-        out.append('};')
+    # (the buoy's picture and palettes: tools/mkpic.py, in the field's records; the pointers too, in VRAM
+    # from there: main RAM is full)
     open(sys.argv[1], 'w').write('\n'.join(out) + '\n')
 
 

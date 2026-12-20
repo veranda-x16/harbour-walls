@@ -22,7 +22,7 @@ import re
 import sys
 
 MENU_GAME = (128, 6)            # the bar's "Game" (Veranda Look 2: the kernel's geometry)
-ITEM_Y = {'new': 22, 'pause': 38, 'scores': 54, 'quit': 70}
+ITEM_Y = {'new': 22, 'harbour': 38, 'pause': 54, 'scores': 70, 'quit': 86}
 ITEM_X = 125
 
 

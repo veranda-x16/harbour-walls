@@ -244,6 +244,7 @@ struct vmenu { u8 top, bottom; u16 left, right; u8 flags; struct item items[1]; 
 static void m_about(void) { GotoFirstMenu(); box(&about_box); }
 static void m_help(void) { GotoFirstMenu(); box(&help_box); }
 static void m_new(void) { GotoFirstMenu(); do_new(); }
+static void m_harbour(void) { GotoFirstMenu(); do_harbour(); }
 static void m_pause(void) { GotoFirstMenu(); do_pause(); }
 static void m_scores(void) { GotoFirstMenu(); fresh = 0xFF; show_scores(); }
 static void m_quit(void) { GotoFirstMenu(); do_quit(); }
@@ -254,11 +255,14 @@ static void m_sound(void);
    dotted line above the item), "Name\tKey" the key the game has, at the
    list's right */
 static const char t_son[] = "Sound: on\tAlt S", t_soff[] = "Sound: off\tAlt S";
+/* (a new game in the other harbour: the day's, or the Christmas one) */
+static const char t_xmas[] = "Christmas harbour", t_day[] = "Harbour by day";
 static VMENU(2) appMenu = { 15, 0, 0, 0, V | 2, {
     { "About Harbour Walls", MENU_ACTION, m_about },
     { "How to play", MENU_ACTION, m_help } } };
-static VMENU(4) gameMenu = { 15, 0, 0, 0, V | 4, {
+static VMENU(5) gameMenu = { 15, 0, 0, 0, V | 5, {
     { "New game\tCtrl N", MENU_ACTION, m_new },
+    { t_xmas, MENU_ACTION, m_harbour },
     { "Pause\tP", MENU_ACTION, m_pause },
     { "High scores\tAlt H", MENU_ACTION, m_scores },
     { "\x1fQuit\tCtrl Q", MENU_ACTION, m_quit } } };
@@ -289,6 +293,8 @@ static void sizeMenu(struct vmenu *m, u16 left)
 {
     u8 i, n = m->flags & 31;
     u16 w, wmax = textW(t_soff);
+    if (textW(t_xmas) > wmax)
+        wmax = textW(t_xmas);       /* (the items whose text changes: their longer one) */
     for (i = 0; i < n; ++i) {
         w = textW(m->items[i].text);
         if (w > wmax)
@@ -316,6 +322,12 @@ void toggle_sound(void)
     hw_log2("SOUND", sound_on, 0);
 }
 
+/* the Game menu's item for the other harbour */
+void harbour_menu(void)
+{
+    gameMenu.items[1].text = xmas ? t_day : t_xmas;
+}
+
 void menus_init(void)
 {
     u8 i;
@@ -323,6 +335,7 @@ void menus_init(void)
     UseFont(FONT_UI);                   /* (the menus' font: theme_menus, Veranda's V79) */
     if (!sound_on)
         optMenu.items[0].text = t_soff;
+    harbour_menu();
     for (i = 0; i < NMAIN; ++i) {
         sizeMenu((struct vmenu *)mainMenu.items[i].ptr, b);
         b += 8 + textW(mainMenu.items[i].text);

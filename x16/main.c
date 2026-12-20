@@ -3,8 +3,16 @@
    of card in VERA's 4 bpp tiles under the bitmap, Veranda's vr_pic,
    DECISIONS V105, tools/mkpic.py; the panel and the banners: text in the
    bitmap on cards of a paper colour, as before),
-   the buoys (VERA sprites), the pointer, the menus, the keys, the sound
+   the buoys and the gulls (VERA sprites, their pictures and palette rows
+   from tools/mkpic.py's records), the pointer, the menus, the keys, the sound
    (sfx.c, from the interrupt), the panel, the high scores.
+
+   Two harbours, the same rules: the day's, and the Christmas harbour (a
+   snowy harbour at night: its own tiles, palette rows, baubles for buoys
+   and falling snow; the lights turned round by the interrupt). Game >
+   Christmas harbour (or Harbour by day) starts a game in the other; the
+   first game is the Christmas harbour in December (the clock's month).
+   The engine never knows which: the same game, the same numbers.
 
    Every frame the interrupt counts; the main loop's pass (appMain) runs
    one engine step a frame that went by (at most 3 to catch up), then
@@ -28,9 +36,12 @@
 #define VDATA0  (*(volatile u8 *)0x9F23)
 #define VCTRL   (*(volatile u8 *)0x9F25)
 
-#define SPR_FIRST 8                     /* the buoys' sprites: 8-19 */
-#define SPR_PIC   0x17C00UL             /* their picture: sprite slot 2 */
+#define SPR_FIRST 8                     /* the buoys' sprites: 8-19 (their picture SPR_PIC, pic.h) */
 #define PAL_FIRST 2                     /* palette offsets 2-5 (entries 32-95) */
+#define NGULL     2                     /* the gulls' sprites: 20-21 (hw.s) */
+#define NSNOW     12                    /* the Christmas harbour's snow: 20-31 (hw.s) */
+
+u8 xmas;                                /* the harbour: 0 the day's, 1 the Christmas one */
 
 static void vat(u32 a)
 {
@@ -76,29 +87,16 @@ u16 pal_crc(void)
     return c;
 }
 
-static void sprites_palette(void)
-{
-    u8 i, k;
-    vat(0x1FA00UL + 32 * PAL_FIRST);
-    for (k = 0; k < 4; ++k)
-        for (i = 0; i < 16; ++i) {
-            u16 c = i < 6 ? buoy_pal[k][i] : 0;
-            VDATA0 = (u8)c;
-            VDATA0 = (u8)(c >> 8);
-        }
-}
-
+/* the buoys' attributes (their picture and palette rows come with the
+   field's records: pic_load) */
 static void sprites_init(void)
 {
     u8 i;
-    vat(SPR_PIC);
-    for (i = 0; i < 128; ++i)
-        VDATA0 = buoy_pic[i];
-    sprites_palette();
+    u32 a = xmas ? BAUBLE_PIC : SPR_PIC;
     vat(0x1FC00UL + 8 * SPR_FIRST);
     for (i = 0; i < MAXBALLS; ++i) {
-        VDATA0 = (u8)(SPR_PIC >> 5);
-        VDATA0 = (u8)(SPR_PIC >> 13);   /* 4 bpp */
+        VDATA0 = (u8)(a >> 5);
+        VDATA0 = (u8)(a >> 13);         /* 4 bpp */
         VDATA0 = 0;
         VDATA0 = 0;
         VDATA0 = 0;
@@ -110,22 +108,32 @@ static void sprites_init(void)
 
 static u8 shown;                        /* the buoys' sprites are on */
 
-void sprites_hide(void)
+/* the buoys, the gulls and the snow off (sprites 8-31) */
+static void sprites_off(void)
 {
     u8 i;
-    if (!shown)
-        return;
-    for (i = 0; i < MAXBALLS; ++i) {
+    for (i = 0; i < MAXBALLS + NSNOW; ++i) {
         vat(0x1FC00UL + 8 * (SPR_FIRST + i) + 6);
         VDATA0 = 0;
     }
     shown = 0;
 }
 
-/* the buoys where the engine has them (hw.s's sprites_put) */
+void sprites_hide(void)
+{
+    if (shown)
+        sprites_off();
+}
+
+/* the buoys where the engine has them, the gulls or the snow (hw.s's
+   sprites_put, gulls, snow) */
 static void sprites_show(void)
 {
     sprites_put();
+    if (xmas)
+        snow();
+    else
+        gulls();
     shown = 1;
 }
 
@@ -137,7 +145,7 @@ static void sprites_show(void)
 #define G_RULE   G(15)
 
 /* pic.s: a run of map entries */
-extern u8 mr_x, mr_y, mr_w, mr_h, mr_base, mr_row;
+extern u8 mr_x, mr_y, mr_w, mr_h, mr_base, mr_row, mr_m;
 void map_run(void);
 
 /* cards of a kind: their pictures' map entries (the bitmap there is empty) */
@@ -147,15 +155,16 @@ void plat_rect(u8 x, u8 y, u8 w, u8 h, u8 kind)
     mr_y = y + FIELD_Y;
     mr_w = w;
     mr_h = h;
-    mr_base = kind_base[kind];
-    mr_row = kind_row[kind];
+    mr_base = kind_base[xmas][kind];
+    mr_row = kind_row[xmas][kind];
+    mr_m = kind_mask[kind];
     map_run();
 }
 
 /* a crate: its tile */
 void plat_crate(u8 x, u8 y, u8 kind)
 {
-    u16 e = crate_ent[kind];
+    u16 e = crate_ent[xmas][kind];
     VCTRL = 0;
     VADDR_L = (u8)(2 * x);
     VADDR_M = (u8)(0xAC + y + FIELD_Y);
@@ -178,11 +187,16 @@ static u8 rec_bank(u8 n)
     return LoadOverlay(n, 0) == 0 ? r1L : 0;
 }
 
+/* the tiles and the sprites' pictures of both harbours (records 3 on:
+   once), then the palette rows of this one (record 1 or 2: again after
+   the switcher, and when the harbour changes) */
 static void pic_load(u8 rows_only)
 {
     u8 i;
-    for (i = 1; i <= (rows_only ? 1 : PIC_RECORDS); ++i)
-        vr_vram_load(rec_bank(i));
+    if (!rows_only)
+        for (i = PIC_ROWS_XMAS + 1; i <= PIC_RECORDS; ++i)
+            vr_vram_load(rec_bank(i));
+    vr_vram_load(rec_bank(xmas ? PIC_ROWS_XMAS : PIC_ROWS_DAY));
 }
 
 /* rows y0..y1 of the grid drawn again (under a banner) */
@@ -374,13 +388,19 @@ static void banner_off(void)
 static u8 vert = 1;             /* the next wall's orientation */
 static u8 ptr_now = 0xFF;
 
+/* the pointer's picture (sprite 0's, PTR_OWN), copied from VRAM where
+   pic_load put both (VERA's second data port reads them) */
+#define VDATA1  (*(volatile u8 *)0x9F24)
 static void pointer_pic(void)
 {
-    const u8 *p = vert ? ptr_v : ptr_h;
     u16 i;
+    VCTRL = 1;
+    VADDR_L = vert ? (u8)((PTR_PIC + 512) & 0xFF) : (u8)(PTR_PIC & 0xFF);
+    VADDR_M = vert ? (u8)((PTR_PIC + 512) >> 8) : (u8)(PTR_PIC >> 8);
+    VADDR_H = 0x11;
     vat(0x16C00UL);
     for (i = 0; i < 512; ++i)
-        VDATA0 = p[i];
+        VDATA0 = VDATA1;
 }
 
 static void pointer_update(void)
@@ -410,32 +430,13 @@ static volatile u8 frames;      /* the interrupt's count */
 static u8 last;
 static u8 rbtn;
 
-/* the sea's wave crests turned round (palette entries 13-15 of its row) */
-static u8 wave_t, wave_p;
-
-static void waves(void)
-{
-    u8 i, k;
-    if (++wave_t < 10)
-        return;
-    wave_t = 0;
-    if (++wave_p == 3)
-        wave_p = 0;
-    vat(0x1FA00UL + 32 * PIC_SEAROW + 26);
-    for (i = 0; i < 3; ++i) {
-        k = i + wave_p;
-        if (k >= 3)
-            k -= 3;
-        VDATA0 = (u8)crest[k];
-        VDATA0 = (u8)(crest[k] >> 8);
-    }
-}
-
+/* the palette's turns from the interrupt: the sea's wave crests, or in
+   the Christmas harbour its lights (hw.s's pal_turn) */
 static void each_frame(void)
 {
     ++frames;
     sfx_irq();
-    waves();
+    pal_turn();
 }
 
 static void start_game(void)
@@ -451,7 +452,22 @@ static void start_game(void)
     over_shown = over_done = 0;
     hw_log2("NEW", s, 0);
     game_new(s);
+    if (xmas)
+        plat_sfx(SFX_JINGLE);   /* (a little tune of its own: sfx.c) */
     last = frames;
+}
+
+/* the other harbour: its palette rows, the buoys' pictures, the snow or
+   the gulls; then a new game there */
+void do_harbour(void)
+{
+    sprites_off();
+    xmas ^= 1;
+    pic_load(1);
+    sprites_init();
+    harbour_menu();
+    hw_log2("HARBOUR", xmas, 0);
+    start_game();
 }
 
 /* after a box or a long pause: no frames to catch up */
@@ -591,8 +607,7 @@ static void tick(void)
 {
     u8 n, st;
     if (vr_pic_back()) {        /* back from the switcher: the palette rows again */
-        pic_load(1);
-        sprites_palette();
+        pic_load(1);            /* (the sprites' rows among them) */
     }
     sndOwner = sound_on && !paused && !menuNumber;     /* (Veranda V532: its sounds, not the Robot's) */
     if (menuNumber) {           /* a menu is open over the field */
@@ -634,7 +649,10 @@ static void tick(void)
     }
     if (state == S_PLAY || state == S_CLEAR) {
         if (state == S_CLEAR && !banner_on) {
-            banner("THE HARBOUR IS CALM", "WELL BUILT!", GREEN);
+            if (xmas)
+                banner("A CALM CHRISTMAS HARBOUR", "WELL BUILT, AND MERRY CHRISTMAS!", GREEN);
+            else
+                banner("THE HARBOUR IS CALM", "WELL BUILT!", GREEN);
             hw_clear();
         }
         if (level != st)
@@ -653,7 +671,7 @@ void do_quit(void)
 {
     vr_set_irq(0);
     sfx_off();
-    sprites_hide();
+    sprites_off();
     vr_pic_off();
     pal_restore();
     hw_quit();
@@ -671,6 +689,14 @@ int main(void)
     theme_palette();
     theme_menus();
     dispBufferOn = ST_WR_FORE;
+    /* the Christmas harbour first in December (the test builds: HW_XMAS) */
+#ifdef HW_TEST
+#ifdef HW_XMAS
+    xmas = HW_XMAS;
+#endif
+#else
+    xmas = month == 12;
+#endif
     vr_pic_on();
     pic_load(0);
     sprites_init();

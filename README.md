@@ -1,7 +1,7 @@
 # Harbour Walls
 
 An original wall-building game for **Veranda**, the GEOS-API desktop for
-the Commander X16 (640x480, one paper colour per 8x8 card, VERA sprites,
+the Commander X16 (640x480, VERA 4 bpp tiles and sprites,
 the PSG). MIT licence, see `LICENSE`.
 
 The harbour is rough: buoys drift across it and bounce off the quays. You
@@ -45,6 +45,23 @@ harbour and the level is done; the next has more buoys, and faster ones.
   enough goes into the high score table (five names), kept in Veranda's
   system data folder (`/VERANDA/.SYSTEM/Harbour Walls Scores`).
 
+## The Christmas harbour
+
+A level of its own look: a snowy harbour at night, the same rules. The
+calmed water turns to snow with little decorated firs and a snowman, the
+sea walls are stone under snow with strings of coloured lights, the quay
+is frosted granite, the growing arms are candy stripes (red going left or
+up, green going right or down), the crates are presents, the buoys are
+glass baubles in their classes' colours (green, gold, red; frosted while
+anchored), and snow falls over it all. The lights twinkle and their
+reflections shimmer on the dark water. A little tune of the game's own
+plays as a game starts there.
+
+**Game > Christmas harbour** starts a new game there (and **Game >
+Harbour by day** back); in December (the X16's clock) the first game is
+the Christmas harbour by itself. New game keeps the harbour you are in;
+the high score table is the same.
+
 ## Controls
 
 | | |
@@ -58,29 +75,51 @@ harbour and the level is done; the next has more buoys, and faster ones.
 | Alt+Q | quit to the desktop |
 
 Menus (Veranda Look 2: the kernel's menu bar, `theme_menus()`):
-**Harbour Walls** (About, How to play), **Game** (New game, Pause, High
-scores, Quit), **Options** (Sound: on/off, Turn the wall). The sound
+**Harbour Walls** (About, How to play), **Game** (New game, Christmas
+harbour or Harbour by day, Pause, High scores, Quit), **Options** (Sound: on/off, Turn the wall). The sound
 starts as the system's settings have it (Preferences' sounds off: off).
 
 ## The look
 
 The field is in full colour: VERA's 4 bpp tiles on layer 0, under the
-bitmap (Veranda's `vr_pic`, its DECISIONS V105). Each kind of card has a
-32x32 picture of 4x4 tiles in its own palette row (`tools/mkpic.py`,
-drawn there: a moving sea, sandstone walls, grass with flowers and a
-path, granite setts for the quay, orange and purple planks for the
-growing arms, four crates with their icons), and card (x, y) shows tile
-(y & 3) * 4 + (x & 3) of its kind, so the field is textured and a run
-of cards is a run of map entries (`x16/pic.s`; no bitmap drawn). The
-sea's wave crests are three palette entries the interrupt turns round
-every ten frames. The panel and the banners stay cards of Look 2's
-paper colours (`sdk/lib/theme.h`) with text in the bitmap, so dark mode
-works there as the palette's swap. The buoys are 16x16 VERA sprites at 4 bits a pixel; the
-game sets palette entries 32-95 for them (one palette a class, and grey
-for anchored buoys; the field's pictures use rows 6-12) and puts the whole palette back as it found it when
-it quits. The pointer over the field is our own 4-bit picture: an arrow
-with a badge showing the wall's direction. The application's tile is
-`x16/tile.txt` (`tile = tile.txt` in `x16/app.hdr`, sky2).
+bitmap (Veranda's `vr_pic`, its DECISIONS V105). Each kind of card is a
+picture of tiles in its own palette row (`tools/mkpic.py`, drawn there,
+art 1.0.9): deep harbour water with swells, ripples and wave crests and
+a mown harbour green with shrubs and flowers, each 64x64 pixels (8x8
+tiles) so that the large areas do not repeat every few cards; sandstone
+blocks with moss, granite setts for the quay and orange and violet
+timber for the growing arms, 32x32 (4x4 tiles); four crates with their
+icons. Card (x, y) shows tile (y mod P) * P + (x mod P) of its kind's
+picture, so a run of cards is a run of map entries (`x16/pic.s`; no
+bitmap drawn). The sea's wave crests are three palette entries the
+interrupt turns round every ten frames. The panel and the banners stay
+cards of Look 2's paper colours (`sdk/lib/theme.h`) with text in the
+bitmap, so dark mode works there as the palette's swap.
+
+The sprites are 16x16 at 4 bits a pixel, their pictures and palette rows
+loaded with the field's (`mkpic.py`'s records): the buoys, seen from
+above as shaded floats with a white band, a lamp and foam round them
+(palette rows 2-5: one a class, and grey for anchored buoys), and the
+gulls (row 13), which now and then glide across the harbour beating
+their wings, for the look only: they have their own random numbers and
+the engine never sees them (`x16/hw.s`). The game puts the whole palette
+back as it found it when it quits. The pointer over the field is our
+own 4-bit picture: an arrow with a badge showing the wall's direction.
+The application's tile is `x16/tile.txt` (`tile = tile.txt` in
+`x16/app.hdr`, sky2).
+
+The Christmas harbour (`mkpic.py`'s second look) has every kind drawn
+again in tiles 272-467: the day's layout with the tile's bit 8 in the map
+entry's high byte, so `map_run` is the same and both sets stay in VRAM
+(12.5 KB). Its palette rows 2-13 are a record of their own (record 2, the
+day's record 1), written over the day's when the harbour changes and
+again after the switcher. The baubles are a fifth 16x16 picture
+(`$17E00`), the snow three 32x32 ones (`$18000`, row 13) on sprites
+20-31 (the gulls stay home at night), between the tiles and the bitmap
+so the text's ink stays over it (`snow` in `x16/hw.s`: its own random
+numbers). The interrupt turns the walls' bulbs, the firs' and the
+reflections round instead of the wave crests, one row's few entries a
+frame at most.
 
 ## Building
 
@@ -129,6 +168,11 @@ header for the details:
   the X16 runs the fill in assembly, the host in C); the frame timings.
 - **D** the same script again in a fresh folder: the same log, line for
   line.
+- **X** the Christmas harbour: the test build with `HW_XMAS=1` plays the
+  same script: the same game log line for log line as the day's, the
+  host's replay, the frame timings with the snow and the lights, Game >
+  Quit putting the palette back, screenshots (`xmas-*.png`); in December
+  also that the release build started in the Christmas harbour.
 - **Q** on an SD card image with `/VERANDA`: the session, then Game > Quit
   by the mouse: the palette's CRC at the end equals the one at the start,
   the shell starts, and its palette and sprites equal those of the shell
@@ -158,8 +202,9 @@ frame missed.
 | `x16/main.c` | the screen, the sprites, the pointer, the panel, banners, input, the main loop |
 | `x16/ui.c` | the menus, the boxes, the high scores, the sound's option |
 | `x16/sfx.c` | the sound effects, PSG voices 0-1 from the interrupt (loud: V72) |
-| `x16/hw.s`, `x16/fill.s` | the sprites' attributes; the fill and the calming's scan |
+| `x16/hw.s`, `x16/fill.s`, `x16/pic.s` | the buoys' and the gulls' sprites; the fill and the calming's scan; the field's map entries |
 | `x16/test.c` | the test build's logs and timings |
-| `tools/mkgfx.py` | the card patterns, the 8x8 font, the buoy, the pointers, the icon and tile |
+| `tools/mkgfx.py` | the card patterns, the 8x8 font, the pointers, the icon and tile |
+| `tools/mkpic.py` | the field's pictures, the buoy and the gull (VERA tiles, sprites, palette rows) |
 | `host/` | the tests, the planner, the replay |
 | `tools/` | the gate, the script maker, the screenshot composer, the runner |

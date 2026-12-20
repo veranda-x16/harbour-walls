@@ -31,6 +31,13 @@
 #    frame timings (the emulator's cycle counter)
 # D  determinism: the same script again, a fresh folder: the same game,
 #    log line for log line
+# X  the Christmas harbour (its own look, the same rules): the test build
+#    with HW_XMAS=1 starts there; the same script: the same game, log line
+#    for log line (the engine never knows the harbour), the host's replay,
+#    the frame timings with the snow and the lights; Game > Quit puts the
+#    palette back (CRCs); screenshots (xmas-*.png); a release build's
+#    first screen in December is the Christmas harbour (the clock's month,
+#    x16emu -rtc: only checked when the host's month is 12)
 # Q  quit: on an SD card image with /VERANDA, the session again and then
 #    Game > Quit by the mouse: the palette as it was at the start (CRCs),
 #    the shell starts, its palette and sprites the same as a shell started
@@ -181,6 +188,55 @@ events "$C" > "$S/events.txt"; events "$D/console.txt" > "$D/events.txt"
 cmp -s "$S/events.txt" "$D/events.txt" || { diff "$S/events.txt" "$D/events.txt" | head; fail "D: the second run differs"; }
 ok "D: the same script again: the same game, $(wc -l < "$D/events.txt") log lines equal (walls, checksums, captures, breaks, the end)"
 
+#---------------------------------------------------------------- X
+echo "== X: the Christmas harbour"
+XT=$OUT/xtest
+make -s test OUT="$TOP/$XT" SDK="$SDK" SEED="$SEED" TESTFLAGS="-DHW_XMAS=1" >"$OUT/xtest.log" 2>&1 \
+	|| { cat "$OUT/xtest.log"; fail "the Christmas harbour's test build"; }
+xscript() { $PY tools/mkscript.py "$OUT/plan.txt" "$XT/walls.map" "$1" "${@:2}" || fail "mkscript $*"; }
+xscript "$OUT/xsession.txt"     # (its own map: the bytes the script waits for may sit elsewhere)
+X=$OUT/xmas
+tools/run.sh "$XT/walls.cvt" "$X" 200 "$OUT/xsession.txt"
+XC=$X/console.txt
+grep -aq "the mouse script's exit" "$XC" || { tail -5 "$XC"; fail "X: the session did not reach its end"; }
+grep -aq "HARBOUR WALLS RUNNING" "$XC" && grep -aq "^SFX 000C" "$XC" || fail "X: no start in the Christmas harbour (its tune)"
+events "$XC" > "$X/events.txt"
+cmp -s "$S/events.txt" "$X/events.txt" || { diff "$S/events.txt" "$X/events.txt" | head; fail "X: the Christmas harbour's game differs from the day's"; }
+r=$("$H/replay" "$XC") || { echo "$r"; fail "X: the host's replay differs"; }
+xprof=$(grep -a '^PROF ' "$XC" | tail -1)
+xmax=$(echo "$xprof" | sed 's/.* MAX \([0-9]*\).*/\1/'); xavg=$(echo "$xprof" | sed 's/.* AVG \([0-9]*\).*/\1/')
+xnfr=$(echo "$xprof" | sed 's/.* FRAMES \([0-9]*\).*/\1/')
+xo=$(echo "$xprof" | sed 's/.* OVER \([0-9]*\).*/\1/'); xm=$(echo "$xprof" | sed 's/.* MISSED \([0-9]*\).*/\1/')
+XTIMING=$(awk -v n="$xnfr" -v m="$xmax" -v a="$xavg" 'BEGIN{printf "%d frames: %.2f ms on average, %.2f ms at most", n, a/8000, m/8000}')
+[ "$xo" = 0 ] && [ "$xm" = 0 ] && [ "$xmax" -lt 133333 ] || fail "X: frame timing: $xprof"
+ok "X: the same game in the Christmas harbour, $(wc -l < "$X/events.txt") log lines equal the day's; ${r#ok    }"
+ok "X: 60 fps with the snow and the lights: $XTIMING"
+xscript "$OUT/xquit.txt" --quit
+tools/run.sh "$XT/walls.cvt" "$OUT/xquit" 200 "$OUT/xquit.txt"
+p0=$(grep -a '^PAL0 ' "$OUT/xquit/console.txt" | awk '{print $2}'); p1=$(grep -a '^PAL1 ' "$OUT/xquit/console.txt" | awk '{print $2}')
+[ -n "$p0" ] && [ "$p0" = "$p1" ] || fail "X: the palette's CRC at the start $p0, after the Christmas harbour $p1"
+ok "X: Game > Quit from the Christmas harbour: the palette CRC $p0 at the start and after"
+for l in grow capture menu clear break end; do
+	xscript "$OUT/xstop-$l.txt" --stop "$l"
+	tools/run.sh "$XT/walls.cvt" "$OUT/xshot-$l" 200 "$OUT/xstop-$l.txt"
+	grep -aq "the mouse script's exit" "$OUT/xshot-$l/console.txt" || fail "X: $l: the run did not reach its end"
+	$PY tools/shot.py "$SDK/tools" "$OUT/xshot-$l/dump.bin" "$OUT/xmas-$l.png"
+done
+ok "X: xmas-grow.png xmas-capture.png xmas-menu.png xmas-clear.png xmas-break.png xmas-end.png"
+if [ "$(date +%m)" = 12 ]; then
+	EMUARGS=-rtc tools/run.sh "$A" "$OUT/app/rtc" 30 "$OUT/start.txt"
+	$PY tools/shot.py "$SDK/tools" "$OUT/app/rtc/dump.bin" "$OUT/xmas-start.png"
+	$PY - "$OUT/app/rtc/dump.bin" <<-'EOF' || fail "X: in December the release build does not start in the Christmas harbour"
+		import sys
+		V = 132878
+		a = open(sys.argv[1], 'rb').read()[-V:]
+		e = a[0x1AC00 + 256 * 10 + 2 * 10:][:2]     # a card of open sea
+		assert e[1] & 1, 'the sea card is the day\'s tile (%02X%02X)' % (e[1], e[0])
+		print('      the release build in December: the sea card\'s map entry %02X%02X (tile bit 8: the Christmas harbour)' % (e[1], e[0]))
+		EOF
+	ok "X: December (the emulator's clock set from the host's, -rtc): the release build started in the Christmas harbour (xmas-start.png)"
+fi
+
 #---------------------------------------------------------------- Q
 echo "== Q: quit to the shell, the palette back"
 Q=$OUT/quit
@@ -218,9 +274,9 @@ $PY - "$Q/quit.bin" "$Q/base.bin" <<-'EOF' || fail "Q: the shell's palette or sp
 	bad = [i for i in range(256) if pa[2 * i:2 * i + 2] != pb[2 * i:2 * i + 2]]
 	assert not bad, 'palette entries differ: %s' % bad[:20]
 	sa = a[-1024:]
-	on = [n for n in range(8, 20) if (sa[8 * n + 6] >> 2) & 3]
+	on = [n for n in range(8, 32) if (sa[8 * n + 6] >> 2) & 3]
 	assert not on, 'sprites still on: %s' % on
-	print('      the shell after the game: all 256 palette entries as the shell alone has them; sprites 8-19 off')
+	print('      the shell after the game: all 256 palette entries as the shell alone has them; sprites 8-31 off (the buoys, the gulls, the snow)')
 	EOF
 $PY "$SDK/tools/vcard.py" get "$Q/card.img" "VERANDA/.SYSTEM/Harbour Walls Scores" "$Q/scores.bin" >/dev/null \
 	|| fail "Q: no high score file in /VERANDA/.SYSTEM"

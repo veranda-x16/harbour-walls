@@ -30,11 +30,24 @@ static const struct note s_over[] = { { F(392), SQ, 62, 12, -2, 0 }, { F(330), S
                                       { F(262), SQ, 63, 32, -1, 1 }, { 0 } };
 static const struct note s_storm[] = { { F(900), NZ, 60, 30, -6, 1 }, { F(500), NZ, 50, 12, -4, 1 }, { 0 } };
 
-static const struct note *const tracks[12] = {
-    0, s_place, s_grow, s_set, s_break, s_capture, s_crate, s_power, s_clear, s_over, s_storm, 0
+/* the Christmas harbour's tune (this game's own: a bell-like run up
+   and down in G, about three seconds): its melody on voice 0, a lower
+   answer on voice 1 starting with it */
+#define B(hz, n) { F(hz), TRI, 63, n, 0, 2 }
+static const struct note s_jingle[] = {
+    B(587, 9), B(784, 9), B(988, 9), B(880, 18), B(784, 9), B(659, 9), B(740, 9), B(880, 18),
+    B(988, 9), B(1175, 9), B(988, 9), B(784, 9), B(880, 9), B(740, 9), { F(784), TRI, 63, 40, 0, 1 }, { 0 } };
+static const struct note s_jingle2[] = {
+    { F(196), SQ, 52, 36, 0, 1 }, { F(247), SQ, 52, 36, 0, 1 }, { F(220), SQ, 52, 36, 0, 1 },
+    { F(147), SQ, 52, 18, 0, 1 }, { F(196), SQ, 54, 40, 0, 1 }, { 0 } };
+
+static const struct note *const tracks[14] = {
+    0, s_place, s_grow, s_set, s_break, s_capture, s_crate, s_power, s_clear, s_over, s_storm, 0,
+    s_jingle, s_jingle2
 };
-static const u8 prio[12] = { 0, 3, 1, 4, 7, 5, 2, 6, 8, 9, 6, 0 };
-static const u8 chan[12] = { 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0 };
+/* (the tune's priority 3: a wall's sounds come over it) */
+static const u8 prio[14] = { 0, 3, 1, 4, 7, 5, 2, 6, 8, 9, 6, 0, 3, 1 };
+static const u8 chan[14] = { 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1 };
 
 u8 sound_on = 1;
 static volatile u8 req[2];
@@ -47,8 +60,10 @@ void plat_sfx(u8 id)
 {
     u8 c;
     hw_log2("SFX", id, step_no);
-    if (!sound_on || id >= 12 || !tracks[id])
+    if (!sound_on || id >= 14 || !tracks[id])
         return;
+    if (id == SFX_JINGLE)
+        plat_sfx(SFX_JINGLE + 1);   /* (its second voice) */
     if (id == SFX_GROW && (++grows & 1))
         return;                 /* a tick every other card */
     c = chan[id];
